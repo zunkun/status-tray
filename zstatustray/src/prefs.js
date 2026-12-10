@@ -2152,12 +2152,29 @@ export default class StatusTrayPreferences extends ExtensionPreferences {
         });
         overflowGroup.add(flyoutMaxWidthRow);
 
+        const flyoutScreenOffsetRow = new Adw.SpinRow({
+            title: 'Flyout screen offset',
+            subtitle: 'Minimum gap to the top/bottom screen edge in px',
+            adjustment: new Gtk.Adjustment({
+                lower: 0,
+                upper: 300,
+                step_increment: 4,
+                page_increment: 40,
+                value: this._settings.get_int('overflow-flyout-screen-offset'),
+            }),
+        });
+        flyoutScreenOffsetRow.connect('notify::value', () => {
+            this._settings.set_int('overflow-flyout-screen-offset', flyoutScreenOffsetRow.get_value());
+        });
+        overflowGroup.add(flyoutScreenOffsetRow);
+
         const updateOverflowSubmenuRowsImpl = () => {
             const flyout = this._settings.get_string('overflow-submenu-style') === 'flyout';
             const active = overflowEnabledRow.get_active() && isIconMenu();
             submenuStyleRow.set_sensitive(active);
             flyoutMaxItemsRow.set_sensitive(active && flyout);
             flyoutMaxWidthRow.set_sensitive(active && flyout);
+            flyoutScreenOffsetRow.set_sensitive(active && flyout);
         };
         updateOverflowSubmenuRows = updateOverflowSubmenuRowsImpl;
         submenuStyleRow.connect('notify::selected', updateOverflowSubmenuRowsImpl);

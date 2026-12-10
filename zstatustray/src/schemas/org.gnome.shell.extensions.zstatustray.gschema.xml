@@ -154,6 +154,12 @@
       <description>Maximum width of a flyout in pixels; longer menu labels are ellipsised. 0 means no limit. Range: 0-1000.</description>
     </key>
 
+    <key name="overflow-flyout-screen-offset" type="i">
+      <default>48</default>
+      <summary>Flyout screen offset (px)</summary>
+      <description>Minimum gap kept between a flyout and the top/bottom screen edge. The flyout height is capped so it stays within this margin; the rest of the menu scrolls. Range: 0-300.</description>
+    </key>
+
     <key name="overflow-strip-width" type="i">
       <default>4</default>
       <summary>Icon strip width</summary>
