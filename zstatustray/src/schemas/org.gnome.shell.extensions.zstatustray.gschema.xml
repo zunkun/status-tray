@@ -104,6 +104,12 @@
       <description>Number of tray items to show directly in the panel before overflowing into the overflow button's menu. Set to 0 to keep every tray item in the overflow menu. Range: 0-20.</description>
     </key>
 
+    <key name="overflow-pinned-apps" type="as">
+      <default>[]</default>
+      <summary>Apps kept in the panel</summary>
+      <description>App IDs that always stay in the panel instead of going into the overflow button, even past the inline icon limit. Pinned apps take inline slots first; if more apps are pinned than the limit, all pinned apps stay out and the remaining slots are zero.</description>
+    </key>
+
     <key name="overflow-icon-style" type="s">
       <choices>
         <choice value="static"/>
@@ -126,10 +132,11 @@
       <choices>
         <choice value="menu"/>
         <choice value="strip"/>
+        <choice value="grid"/>
       </choices>
       <default>'menu'</default>
       <summary>Overflow mode</summary>
-      <description>How overflowed tray items are shown. 'menu' lists them in the overflow button's popup menu. 'strip' puts them in a strip beside a chevron button, which slides the strip out in the panel and back again. A strip holding more icons than overflow-strip-width scrolls.</description>
+      <description>How overflowed tray items are shown. 'menu' lists them in the overflow button's popup menu. 'strip' puts them in a strip beside a chevron button, which slides the strip out in the panel and back again. A strip holding more icons than overflow-strip-width scrolls. 'grid' shows them as a grid of icons in the overflow button's popup; hovering an icon shows the app's name, and right clicking it opens the app's menu in a popup of its own over the grid.</description>
     </key>
 
     <key name="overflow-submenu-style" type="s">
