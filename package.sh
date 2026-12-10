@@ -1,61 +1,58 @@
 #!/bin/bash
 #
-# Package script for Status Tray GNOME extension
-# Creates a zip file ready for submission to extensions.gnome.org
+# Build an installable zip for Extension Manager ("Install from file") or
+# `gnome-extensions install`.
+#
+# Unlike the extensions.gnome.org upload, a local install does not compile the
+# GSettings schema, so gschemas.compiled is included in the zip here.
+#
+# Usage: ./package.sh [OUTPUT_DIR]   (default: ./dist)
 #
 
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 SRC_DIR="$SCRIPT_DIR/src"
-UUID="status-tray@keithvassallo.com"
-OUTPUT_FILE="$SCRIPT_DIR/$UUID.zip"
+UUID="zstatustray@zunkun.github.com"
+OUT_DIR="${1:-$SCRIPT_DIR/dist}"
+OUTPUT_FILE="$OUT_DIR/$UUID.shell-extension.zip"
 
-echo "Packaging Status Tray extension..."
+echo "Packaging ZStatusTray..."
 
-# Remove old package if exists
-if [ -f "$OUTPUT_FILE" ]; then
-    echo "Removing old package..."
-    rm "$OUTPUT_FILE"
-fi
+glib-compile-schemas "$SRC_DIR/schemas"
 
-# Change to src directory
-cd "$SRC_DIR"
+mkdir -p "$OUT_DIR"
+rm -f "$OUTPUT_FILE"
 
-# Create zip with only necessary files
-# Explicitly exclude compiled schemas and any other unnecessary files
-zip -r "$OUTPUT_FILE" \
-    extension.js \
-    iconLookup.js \
-    prefs.js \
-    metadata.json \
-    stylesheet.css \
-    schemas/*.gschema.xml \
-    icons/*.svg \
-    --exclude "schemas/gschemas.compiled" \
-    --exclude "*.pyc" \
-    --exclude "__pycache__/*" \
-    --exclude ".DS_Store" \
-    --exclude "*.swp" \
-    --exclude "*~"
+# python3 replaces `zip`/`gnome-extensions pack`: it needs no extra packages
+# and writes explicit directory entries, which `gnome-extensions install`
+# requires (it fails to copy a zip whose directories are implicit).
+python3 - "$SRC_DIR" "$OUTPUT_FILE" <<'PY'
+import os
+import sys
+import zipfile
+
+src, out = sys.argv[1], sys.argv[2]
+files = ["extension.js", "iconLookup.js", "prefs.js", "metadata.json", "stylesheet.css"]
+dirs = ["schemas", "icons"]
+
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+    for name in files:
+        archive.write(os.path.join(src, name), name)
+    for name in dirs:
+        archive.writestr(f"{name}/", b"")
+        for dirpath, _, filenames in os.walk(os.path.join(src, name)):
+            for filename in filenames:
+                if filename == "gschemas.compiled":
+                    continue  # added once, below
+                path = os.path.join(dirpath, filename)
+                arcname = os.path.relpath(path, src)
+                archive.write(path, arcname)
+    archive.write(os.path.join(src, "schemas", "gschemas.compiled"),
+                  "schemas/gschemas.compiled")
+PY
 
 echo ""
 echo "Package created: $OUTPUT_FILE"
 echo ""
-echo "Contents:"
 unzip -l "$OUTPUT_FILE"
-
-# Run shexli static analysis (EGO submission check)
-echo ""
-echo "Running shexli static analysis..."
-VENV_DIR="$SCRIPT_DIR/.shexli-venv"
-if [ ! -d "$VENV_DIR" ]; then
-    echo "Creating shexli venv at $VENV_DIR..."
-    python3 -m venv "$VENV_DIR"
-fi
-# shellcheck disable=SC1091
-. "$VENV_DIR/bin/activate"
-# tree-sitter is capped for the reason documented in validate.sh.
-pip install -q -U shexli "tree-sitter<0.26"
-shexli "$OUTPUT_FILE"
-deactivate

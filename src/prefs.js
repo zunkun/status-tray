@@ -131,6 +131,7 @@ function migrateAppIdAcrossSettings(settings, oldId, newId) {
 
     moveInStrv('app-order');
     moveInStrv('disabled-apps');
+    moveInStrv('overflow-pinned-apps');
     moveInStrv('icon-fallback-overrides');
     moveInStrv('icon-lock-overrides');
     moveInDict('icon-overrides');
@@ -203,7 +204,17 @@ class AppRow extends Adw.ActionRow {
         }));
         this._tuneButton.connect('clicked', () => this._openEffectDialog());
 
+        this._pinButton = new Gtk.ToggleButton({
+            valign: Gtk.Align.CENTER,
+            css_classes: ['flat', 'circular'],
+            icon_name: 'view-pin-symbolic',
+            tooltip_text: 'Keep in panel when overflow is enabled',
+            active: this._settings.get_strv('overflow-pinned-apps').includes(appId),
+        });
+        this._pinButton.connect('toggled', () => this._onPinToggled());
+
         this.add_suffix(this._tuneButton);
+        this.add_suffix(this._pinButton);
         this.add_suffix(this._switch);
         this.set_activatable_widget(this._switch);
 
@@ -386,6 +397,8 @@ class AppRow extends Adw.ActionRow {
                 this.set_subtitle(newAppId);
                 const disabledApps = this._settings.get_strv('disabled-apps');
                 this._switch.set_active(!disabledApps.includes(this._appId));
+                this._pinButton.set_active(
+                    this._settings.get_strv('overflow-pinned-apps').includes(this._appId));
                 this._rebuildAppsGroup();
                 debug(`Updated appId from ${oldAppId} to ${this._appId}`);
             }
@@ -622,6 +635,22 @@ class AppRow extends Adw.ActionRow {
         }
 
         this._settings.set_strv('disabled-apps', disabledApps);
+    }
+
+    _onPinToggled() {
+        const pinnedApps = this._settings.get_strv('overflow-pinned-apps');
+        const pinned = this._pinButton.get_active();
+
+        if (pinned) {
+            if (!pinnedApps.includes(this._appId))
+                pinnedApps.push(this._appId);
+        } else {
+            const index = pinnedApps.indexOf(this._appId);
+            if (index > -1)
+                pinnedApps.splice(index, 1);
+        }
+
+        this._settings.set_strv('overflow-pinned-apps', pinnedApps);
     }
 
     _openIconPicker() {
@@ -1933,11 +1962,11 @@ export default class StatusTrayPreferences extends ExtensionPreferences {
         overflowGroup.add(overflowEnabledRow);
 
         // ComboRow index ↔ stored value. Index order matches the model.
-        const overflowModeValues = ['menu', 'strip'];
+        const overflowModeValues = ['menu', 'strip', 'grid'];
         const overflowModeRow = new Adw.ComboRow({
             title: 'Mode',
-            subtitle: 'A popup menu, or a strip that slides out in the panel',
-            model: Gtk.StringList.new(['Icon menu', 'Icon strip']),
+            subtitle: 'A popup menu, a strip that slides out in the panel, or a popup grid',
+            model: Gtk.StringList.new(['Icon menu', 'Icon strip', 'Icon grid']),
             sensitive: overflowEnabledRow.get_active(),
         });
         overflowModeRow.set_selected(Math.max(0,
@@ -2062,11 +2091,16 @@ export default class StatusTrayPreferences extends ExtensionPreferences {
         });
         overflowGroup.add(overflowStripRow);
 
+        // Defined below once the submenu rows exist; empty placeholder so the
+        // initial updateOverflowModeRows() call above is safe.
+        let updateOverflowSubmenuRows = () => {};
+
         // The button icon only applies to the icon menu, the width to the strip.
         const updateOverflowModeRows = () => {
             overflowIconRow.set_visible(isIconMenu());
             overflowStripRow.set_visible(!isIconMenu());
             updateOverflowCustomVisibility();
+            updateOverflowSubmenuRows();
         };
         updateOverflowModeRows();
 
@@ -2091,8 +2125,92 @@ export default class StatusTrayPreferences extends ExtensionPreferences {
             overflowIconRow.set_sensitive(overflowEnabledRow.get_active());
             overflowStripRow.set_sensitive(overflowEnabledRow.get_active());
             updateOverflowCustomVisibility();
+            updateOverflowSubmenuRows();
         });
         overflowGroup.add(overflowCountRow);
+
+        // How an overflow row opens its tray item's menu: expanding inline
+        // beneath the row (original Status Tray behaviour), or in a side
+        // flyout beside the row (menu height stays constant).
+        const submenuStyleRow = new Adw.ComboRow({
+            title: 'Submenu style',
+            subtitle: 'Inline expands under the row; flyout opens beside it',
+            sensitive: overflowEnabledRow.get_active(),
+        });
+        const submenuStyleModel = new Gtk.StringList();
+        submenuStyleModel.append('Inline list (expand under row)');
+        submenuStyleModel.append('Side flyout menu');
+        submenuStyleRow.set_model(submenuStyleModel);
+        submenuStyleRow.set_selected(Math.max(0,
+            ['inline', 'flyout'].indexOf(this._settings.get_string('overflow-submenu-style'))));
+        submenuStyleRow.connect('notify::selected', () => {
+            this._settings.set_string('overflow-submenu-style',
+                submenuStyleRow.get_selected() === 0 ? 'inline' : 'flyout');
+        });
+        overflowGroup.add(submenuStyleRow);
+
+        const flyoutMaxItemsRow = new Adw.SpinRow({
+            title: 'Flyout max rows',
+            subtitle: 'Rows visible before the flyout scrolls (0 = no limit)',
+            adjustment: new Gtk.Adjustment({
+                lower: 0,
+                upper: 50,
+                step_increment: 1,
+                page_increment: 5,
+                value: this._settings.get_int('overflow-flyout-max-items'),
+            }),
+        });
+        flyoutMaxItemsRow.connect('notify::value', () => {
+            this._settings.set_int('overflow-flyout-max-items', flyoutMaxItemsRow.get_value());
+        });
+        overflowGroup.add(flyoutMaxItemsRow);
+
+        const flyoutMaxWidthRow = new Adw.SpinRow({
+            title: 'Flyout max width',
+            subtitle: 'Width cap in px; longer labels are ellipsised (0 = no limit)',
+            adjustment: new Gtk.Adjustment({
+                lower: 0,
+                upper: 1000,
+                step_increment: 10,
+                page_increment: 50,
+                value: this._settings.get_int('overflow-flyout-max-width'),
+            }),
+        });
+        flyoutMaxWidthRow.connect('notify::value', () => {
+            this._settings.set_int('overflow-flyout-max-width', flyoutMaxWidthRow.get_value());
+        });
+        overflowGroup.add(flyoutMaxWidthRow);
+
+        const flyoutScreenOffsetRow = new Adw.SpinRow({
+            title: 'Flyout screen offset',
+            subtitle: 'Minimum gap to the top/bottom screen edge in px',
+            adjustment: new Gtk.Adjustment({
+                lower: 0,
+                upper: 300,
+                step_increment: 4,
+                page_increment: 40,
+                value: this._settings.get_int('overflow-flyout-screen-offset'),
+            }),
+        });
+        flyoutScreenOffsetRow.connect('notify::value', () => {
+            this._settings.set_int('overflow-flyout-screen-offset', flyoutScreenOffsetRow.get_value());
+        });
+        overflowGroup.add(flyoutScreenOffsetRow);
+
+        const updateOverflowSubmenuRowsImpl = () => {
+            const flyout = this._settings.get_string('overflow-submenu-style') === 'flyout';
+            // The inline/flyout choice only applies to the icon menu; the
+            // grid opens an app's menu in a popup of its own.
+            const active = overflowEnabledRow.get_active()
+                && this._settings.get_string('overflow-mode') === 'menu';
+            submenuStyleRow.set_sensitive(active);
+            flyoutMaxItemsRow.set_sensitive(active && flyout);
+            flyoutMaxWidthRow.set_sensitive(active && flyout);
+            flyoutScreenOffsetRow.set_sensitive(active && flyout);
+        };
+        updateOverflowSubmenuRows = updateOverflowSubmenuRowsImpl;
+        submenuStyleRow.connect('notify::selected', updateOverflowSubmenuRowsImpl);
+        updateOverflowSubmenuRowsImpl();
 
         this._appsGroup = new Adw.PreferencesGroup({
             title: 'Tray Apps',

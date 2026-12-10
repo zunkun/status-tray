@@ -1,12 +1,9 @@
 {
-  "name": "Status Tray",
-  "description": "Automatic system tray for applications using the StatusNotifierItem/DBusMenu protocol. Displays tray icons for apps like Discord, Slack, Dropbox, Nextcloud, Steam, and more. Supports symbolic (monochrome) and original icon modes, per-app icon customization, drag-and-drop reordering, overflow icons, and individual icon effect tuning.",
-  "uuid": "status-tray@keithvassallo.com",
-  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "name": "ZStatusTray",
+  "description": "Independent fork of Status Tray with hover flyout submenus in overflow mode: hovering an overflow row opens its DBusMenu in a side flyout (right side, flipping to the left when out of room) instead of expanding inline, so the menu height never changes.",
+  "uuid": "zstatustray@zunkun.github.com",
+  "shell-version": ["46", "47", "48"],
   "url": "https://github.com/keithvassallomt/status-tray",
-  "settings-schema": "org.gnome.shell.extensions.status-tray",
-  "version-name": "2.10",
-  "donations": {
-    "github": "keithvassallomt"
-  }
+  "settings-schema": "org.gnome.shell.extensions.zstatustray",
+  "version-name": "2.10-flyout.1"
 }

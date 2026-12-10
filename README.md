@@ -29,9 +29,9 @@ A GNOME Shell extension that brings back the system tray for applications using 
 > published on [extensions.gnome.org](https://extensions.gnome.org/extension/9164/status-tray/))
 > is the upstream project and all credit for it belongs to its author.
 >
-> This fork is shipped as **ZStatusTray** (UUID `zstatustray@local`) in the
-> [`zstatustray/`](zstatustray/) directory. It has its own UUID and settings
-> schema, so it can be installed side by side with upstream without clashing.
+> This repository is the fork itself, shipped as **ZStatusTray** (UUID
+> `zstatustray@zunkun.github.com`). It has its own UUID and settings schema, so it can be
+> installed side by side with upstream without clashing.
 > The differences are listed below.
 
 ## What this fork changes
@@ -59,7 +59,7 @@ app's menu no longer resizes the overflow popup:
 - **Scroll ghosting fix** - Submenus no longer leave a visual residue while
   scrolling.
 - **Development logging** - The fork enables verbose `[ZStatusTray]` debug
-  logging (`DEBUG = true` in `zstatustray/src/extension.js`).
+  logging (`DEBUG = true` in `src/extension.js`).
 - **Code style** - The fork's sources are reformatted (2-space indent, double
   quotes), so textual diffs against upstream are noisy even where behaviour is
   identical.
@@ -80,8 +80,7 @@ GNOME 46-48 in its metadata.
 | GNOME 51 | Supported |
 
 > The table above describes upstream Status Tray. This fork declares GNOME
-> 46-48 in `zstatustray/src/metadata.json` and is developed and tested on
-> GNOME 48.
+> 46-48 in `src/metadata.json` and is developed and tested on GNOME 48.
 
 ### Tested Applications
 
@@ -102,12 +101,11 @@ GNOME 46-48 in its metadata.
 > extension, which can be installed from EGO (see
 > [Upstream Status Tray](#upstream-status-tray)).
 >
-> The UUID is intentionally `zstatustray@local`. That form is fine for local
-> installs (Extension Manager's *Install from file* or `gnome-extensions
-> install`), but extensions.gnome.org requires a domain-style UUID such as
-> `name@example.com`. Publishing to EGO is not planned; if it ever is, the UUID
-> must be changed consistently in `zstatustray/src/metadata.json`,
-> `zstatustray/install.sh` and `zstatustray/package.sh`.
+> The UUID is `zstatustray@zunkun.github.com`. It is domain-style, so the zip
+> works with Extension Manager's *Install from file* and `gnome-extensions
+> install`, and it never clashes with upstream's `status-tray@keithvassallo.com`.
+> If the UUID ever changes, update it consistently in `src/metadata.json`,
+> `install.sh` and `package.sh`.
 
 ### Option A: Extension Manager (from file)
 
@@ -115,8 +113,8 @@ Extension Manager does not install extensions straight from a Git repository;
 it needs a packaged zip. Prebuilt ones are attached to every
 [release](https://github.com/zunkun/status-tray/releases):
 
-1. Download `zstatustray@local.shell-extension.zip` from the latest release
-   (or build it yourself with `./zstatustray/package.sh`).
+1. Download `zstatustray@zunkun.github.com.shell-extension.zip` from the latest release
+   (or build it yourself with `./package.sh`).
 2. Open Extension Manager, go to the **Installed** tab, open the app menu and
    choose **Install from file**, then pick the zip.
 3. Restart GNOME Shell and enable the extension (steps 3-4 below).
@@ -124,7 +122,7 @@ it needs a packaged zip. Prebuilt ones are attached to every
 The same zip works from the command line:
 
 ```bash
-gnome-extensions install --force zstatustray@local.shell-extension.zip
+gnome-extensions install --force zstatustray@zunkun.github.com.shell-extension.zip
 ```
 
 Extension Manager only auto-updates extensions hosted on
@@ -136,7 +134,7 @@ again (or use the source install below during development).
 1. Clone the repository:
    ```bash
    git clone https://github.com/zunkun/status-tray.git
-   cd status-tray/zstatustray
+   cd status-tray
    ```
 
 2. Run the fork's installer (add `--symlink` to link back to the working tree
@@ -151,7 +149,7 @@ again (or use the source install below during development).
 
 4. Enable the extension:
    ```bash
-   gnome-extensions enable zstatustray@local
+   gnome-extensions enable zstatustray@zunkun.github.com
    ```
 
 ### Upstream Status Tray
@@ -178,7 +176,7 @@ Once installed and enabled, Status Tray automatically appears in your GNOME pane
 Access settings through GNOME Extensions app or by running:
 
 ```bash
-gnome-extensions prefs zstatustray@local
+gnome-extensions prefs zstatustray@zunkun.github.com
 ```
 
 Preferences are split into three pages: **Apps** lists your tray apps,
@@ -357,7 +355,7 @@ journalctl -f -o cat /usr/bin/gnome-shell 2>&1 | grep -i zstatustray
 
 ## Contributing
 
-This is a personal fork, so changes here target `zstatustray/` first; bug reports
+This is a personal fork, so changes here target `src/` first; bug reports
 and features that are not fork-specific are best sent to
 [upstream](https://github.com/keithvassallomt/status-tray). See the
 [developer documentation](docs/status-tray.md) for technical details.
@@ -367,7 +365,7 @@ and features that are not fork-specific are best sent to
 1. Clone and install in development mode (symlink back to the working tree):
    ```bash
    git clone https://github.com/zunkun/status-tray.git
-   cd status-tray/zstatustray
+   cd status-tray
    ./install.sh --symlink
    ```
 
@@ -380,10 +378,10 @@ and features that are not fork-specific are best sent to
 
 ### Releasing an installable zip
 
-1. Bump `version-name` in `zstatustray/src/metadata.json`.
+1. Bump `version-name` in `src/metadata.json`.
 2. Build the zip locally if you want to check it:
    ```bash
-   ./zstatustray/package.sh
+   ./package.sh
    ```
 3. Tag and push; the `Release ZStatusTray` workflow rebuilds the zip and
    attaches it to a GitHub release:
@@ -393,9 +391,8 @@ and features that are not fork-specific are best sent to
    ```
 
 The zip contains `schemas/gschemas.compiled`, because a local install does not
-compile GSettings schemas the way extensions.gnome.org does. It keeps the local
-UUID `zstatustray@local`, so it is for local installation only, not for EGO
-submission.
+compile GSettings schemas the way extensions.gnome.org does. It uses the
+domain-style UUID `zstatustray@zunkun.github.com`.
 
 ## License
 

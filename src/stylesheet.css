@@ -28,3 +28,28 @@
 .status-tray-overflow-preview-icon {
     icon-size: 11px;
 }
+
+/* Icon grid overflow mode. The popup sizes to the grid, or to the app menu
+ * shown over it. */
+.popup-menu.status-tray-grid-menu {
+    min-width: 0;
+}
+
+.status-tray-grid {
+    padding: 4px;
+}
+
+.status-tray-grid-cell {
+    padding: 8px;
+    border-radius: 8px;
+}
+
+.status-tray-grid-cell:hover,
+.status-tray-grid-cell:focus {
+    background-color: rgba(127, 127, 127, 0.2);
+}
+
+.status-tray-grid-cell:checked,
+.status-tray-grid-cell:active {
+    background-color: rgba(127, 127, 127, 0.35);
+}

@@ -3,11 +3,7 @@ src/schemas/gschemas.compiled
 .shexli-venv/
 
 # Build artifact produced by package.sh
-/status-tray@keithvassallo.com.zip
-
-# ZStatusTray fork build artifacts
-zstatustray/dist/
-zstatustray/src/schemas/gschemas.compiled
+dist/
 
 # Brainstorming visual-companion mockups
 .superpowers/

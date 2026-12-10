@@ -1,9 +1,0 @@
-{
-  "name": "ZStatusTray",
-  "description": "Independent fork of Status Tray with hover flyout submenus in overflow mode: hovering an overflow row opens its DBusMenu in a side flyout (right side, flipping to the left when out of room) instead of expanding inline, so the menu height never changes.",
-  "uuid": "zstatustray@local",
-  "shell-version": ["46", "47", "48"],
-  "url": "https://github.com/keithvassallomt/status-tray",
-  "settings-schema": "org.gnome.shell.extensions.zstatustray",
-  "version-name": "2.10-flyout.1"
-}

@@ -1,21 +1,24 @@
 #!/bin/bash
 #
-# Status Tray Extension - Install Script
+# ZStatusTray Extension - Install Script
 #
-# Installs the extension to ~/.local/share/gnome-shell/extensions/
-# For development, this creates a symlink so changes are reflected immediately
-# (after restarting GNOME Shell with Alt+F2 -> r on X11, or logout/login on Wayland)
+# Installs this independent fork (UUID zstatustray@zunkun.github.com) to
+# ~/.local/share/gnome-shell/extensions/zstatustray@zunkun.github.com
+#
+# Usage: ./install.sh [--symlink]
+#   --symlink  link back to this folder for development (changes take effect
+#              after a shell restart / relogin)
 #
 
 set -e
 
-EXTENSION_UUID="status-tray@keithvassallo.com"
+EXTENSION_UUID="zstatustray@zunkun.github.com"
 EXTENSIONS_DIR="$HOME/.local/share/gnome-shell/extensions"
 SRC_DIR="$(cd "$(dirname "$0")/src" && pwd)"
 TARGET_DIR="$EXTENSIONS_DIR/$EXTENSION_UUID"
 SCHEMA_DIR="$SRC_DIR/schemas"
 
-echo "Status Tray Extension Installer"
+echo "ZStatusTray Extension Installer"
 echo "================================"
 echo ""
 echo "Source: $SRC_DIR"
@@ -26,16 +29,10 @@ echo ""
 if [ -d "$SCHEMA_DIR" ]; then
     echo "Compiling GSettings schemas..."
     glib-compile-schemas "$SCHEMA_DIR"
-    if [ $? -eq 0 ]; then
-        echo "  ✓ Schemas compiled successfully"
-    else
-        echo "  ✗ Schema compilation failed!"
-        exit 1
-    fi
+    echo "  OK Schemas compiled"
     echo ""
 fi
 
-# Create extensions directory if it doesn't exist
 mkdir -p "$EXTENSIONS_DIR"
 
 # Remove existing installation (symlink or directory)
@@ -47,7 +44,6 @@ elif [ -d "$TARGET_DIR" ]; then
     rm -rf "$TARGET_DIR"
 fi
 
-# Check if --symlink flag was passed
 if [ "$1" == "--symlink" ]; then
     echo "Installing (symlink mode for development)..."
     ln -s "$SRC_DIR" "$TARGET_DIR"
@@ -66,9 +62,6 @@ echo "To restart GNOME Shell:"
 echo "  - X11: Alt+F2 -> type 'r' -> Enter"
 echo "  - Wayland: Log out and log back in"
 echo ""
-echo "To open settings:"
-echo "  gnome-extensions prefs $EXTENSION_UUID"
-echo ""
 echo "To view logs:"
-echo "  journalctl -f -o cat /usr/bin/gnome-shell"
+echo "  journalctl -f -o cat /usr/bin/gnome-shell | grep ZStatusTray"
 echo ""
