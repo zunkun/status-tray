@@ -13,6 +13,7 @@
  * and AppIndicator extension (for robust D-Bus proxy handling)
  */
 
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GdkPixbuf from 'gi://GdkPixbuf';
@@ -23,6 +24,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -65,6 +67,9 @@ const OVERFLOW_PREVIEW_HALO_INSET = 2;
 // much of an icon slot peeks out, fading, at an edge with more icons past it.
 const STRIP_ANIMATION_TIME = 200;
 const STRIP_PEEK_FRACTION = 0.5;
+// After the pointer leaves an overflow row, how long its flyout stays open so
+// the pointer can travel into it (or onto a sibling row) before it closes.
+const FLYOUT_CLOSE_DELAY_MS = 400;
 
 function debug(msg) {
     if (DEBUG) {
@@ -2121,6 +2126,73 @@ const TrayItem = GObject.registerClass({
     }
 });
 
+/**
+ * A row inside the overflow menu. Instead of expanding a submenu inline
+ * (which would stretch the whole menu), activating it opens the tray item's
+ * DBusMenu in a flyout beside the row, managed by OverflowButton.
+ */
+const OverflowRow = GObject.registerClass({
+    Signals: {
+        'flyout-toggle-request': {},
+        'flyout-close-request': {},
+    },
+}, class OverflowRow extends PopupMenu.PopupBaseMenuItem {
+    _init(label) {
+        super._init({reactive: true, hover: true, can_focus: true});
+        this.add_style_class_name('popup-submenu-menu-item');
+
+        this.icon = new St.Icon({style_class: 'popup-menu-icon'});
+        this.add_child(this.icon);
+
+        this.label = new St.Label({
+            text: label,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this.add_child(this.label);
+        this.label_actor = this.label;
+
+        const expander = new St.Bin({
+            style_class: 'popup-menu-item-expander',
+            x_expand: true,
+        });
+        this.add_child(expander);
+
+        this._arrow = PopupMenu.arrowIcon(St.Side.RIGHT);
+        this.add_child(this._arrow);
+
+        this.add_accessible_state(Atk.StateType.EXPANDABLE);
+    }
+
+    // Do not emit 'activate': PopupMenuBase wires item activation to close
+    // the top menu, but a flyout row must toggle its flyout instead.
+    activate(_event) {
+        this.emit('flyout-toggle-request');
+    }
+
+    setFlyoutOpen(open) {
+        if (open) {
+            this.add_style_pseudo_class('open');
+            this.add_accessible_state(Atk.StateType.EXPANDED);
+        } else {
+            this.remove_style_pseudo_class('open');
+            this.remove_accessible_state(Atk.StateType.EXPANDED);
+        }
+    }
+
+    vfunc_key_press_event(event) {
+        const symbol = event.get_key_symbol();
+        if (symbol === Clutter.KEY_Right) {
+            this.activate(event);
+            return Clutter.EVENT_STOP;
+        } else if (symbol === Clutter.KEY_Left) {
+            this.emit('flyout-close-request');
+            return Clutter.EVENT_STOP;
+        }
+        return super.vfunc_key_press_event(event);
+    }
+});
+
 const OverflowButton = GObject.registerClass(
 class OverflowButton extends PanelMenu.Button {
     _init(extensionPath, settings) {
@@ -2142,7 +2214,25 @@ class OverflowButton extends PanelMenu.Button {
         // display-changed signals without rebuilding the whole submenu.
         this._rows = new Map();
 
+        // The row whose flyout is currently open, and a timer that closes it
+        // after the pointer leaves the row without entering the flyout.
+        this._openRow = null;
+        this._flyoutCloseTimerId = 0;
+
         this._panelForeground = null;
+
+        // Flyouts live outside the menu manager, so they must be closed
+        // explicitly whenever the overflow menu itself closes.
+        this.menu.connectObject('open-state-changed', (_menu, isOpen) => {
+            if (isOpen)
+                return;
+            this._openRow = null;
+            this._cancelFlyoutCloseTimer();
+            for (const row of this._rows.values()) {
+                row.setFlyoutOpen(false);
+                row.flyout?.close(BoxPointer.PopupAnimation.NONE);
+            }
+        }, this);
     }
 
     updateOverflowIcon() {
@@ -2250,8 +2340,8 @@ class OverflowButton extends PanelMenu.Button {
         super.vfunc_style_changed();
         if (!panelForegroundChanged(this, this._settings))
             return;
-        for (const [trayItem, subItem] of this._rows)
-            this._applyRowIcon(subItem, trayItem);
+        for (const [trayItem, row] of this._rows)
+            this._applyRowIcon(row, trayItem);
         this._scheduleIconUpdate();
     }
 
@@ -2362,30 +2452,27 @@ class OverflowButton extends PanelMenu.Button {
         for (const trayItem of this._rows.keys())
             trayItem.disconnectObject(this);
 
+        this._openRow = null;
+        this._cancelFlyoutCloseTimer();
+
         this.menu.removeAll();
         this._rows.clear();
 
         for (const trayItem of trayItems) {
             const label = trayItem._computeDisplayName() || trayItem._appId || 'Unknown';
-            const subItem = new PopupMenu.PopupSubMenuMenuItem(label, true);
-            this._applyRowIcon(subItem, trayItem);
+            const row = new OverflowRow(label);
+            this._applyRowIcon(row, trayItem);
+            this._createFlyout(row, trayItem);
 
-            // PopupSubMenu.open() is a no-op when isEmpty() is true, which
-            // would prevent 'open-state-changed' from firing and leave us
-            // unable to lazily populate the menu. Seed with a placeholder
-            // so the submenu is always openable.
-            this._seedPlaceholder(subItem.menu);
-
-            subItem._populated = false;
-            subItem.menu.connect('open-state-changed', (_menu, isOpen) => {
-                if (isOpen && !subItem._populated) {
-                    subItem._populated = true;
-                    trayItem._loadMenu(subItem.menu);
-                }
+            row.connect('notify::hover', () => this._onRowHoverChanged(row));
+            row.connect('flyout-toggle-request', () => this._toggleFlyout(row));
+            row.connect('flyout-close-request', () => {
+                if (this._openRow === row)
+                    this._closeFlyout(row);
             });
 
-            this.menu.addMenuItem(subItem);
-            this._rows.set(trayItem, subItem);
+            this.menu.addMenuItem(row);
+            this._rows.set(trayItem, row);
 
             trayItem.connectObject('display-changed', () => {
                 this._refreshRow(trayItem);
@@ -2393,6 +2480,104 @@ class OverflowButton extends PanelMenu.Button {
         }
 
         this.updateOverflowIcon();
+    }
+
+    // The per-row flyout: a self-positioning PopupMenu anchored at the row,
+    // opening beside it (right side; BoxPointer flips it to the left when
+    // there is no room on the right). It is deliberately NOT registered with
+    // the panel's PopupMenuManager — that would close the overflow menu as
+    // soon as the flyout opened. Parenting it to the overflow menu instead
+    // keeps it inside the manager's grab (so it receives input), makes clicks
+    // elsewhere close everything, and lets an item activation close the whole
+    // popup via _getTopMenu().
+    _createFlyout(row, trayItem) {
+        // Arrow on the flyout's left edge pointing at the row's centre; the
+        // flyout itself sits to the right of the row, and BoxPointer flips it
+        // to the left when there is no room on the right.
+        const flyout = new PopupMenu.PopupMenu(row, 0.0, St.Side.LEFT);
+        this.menu.actor.add_child(flyout.actor);
+        flyout.actor.hide();
+        flyout._setParent(this.menu);
+
+        // PopupSubMenu.open() is a no-op when isEmpty() is true, which would
+        // prevent 'open-state-changed' from firing and leave us unable to
+        // lazily populate the menu. Seed with a placeholder so the flyout is
+        // always openable.
+        this._seedPlaceholder(flyout);
+        row._populated = false;
+
+        flyout.connect('open-state-changed', (_menu, isOpen) => {
+            row.setFlyoutOpen(isOpen);
+            if (isOpen && !row._populated) {
+                row._populated = true;
+                trayItem._loadMenu(flyout);
+            }
+        });
+
+        // Crossing into the flyout cancels the leave-grace timer started when
+        // the pointer left its row.
+        flyout.actor.connect('enter-event', () => this._cancelFlyoutCloseTimer());
+
+        row.connect('destroy', () => {
+            if (this._openRow === row)
+                this._openRow = null;
+            flyout.destroy();
+        });
+
+        row.flyout = flyout;
+    }
+
+    _toggleFlyout(row) {
+        if (this._openRow === row)
+            this._closeFlyout(row);
+        else
+            this._openFlyoutFor(row);
+    }
+
+    _openFlyoutFor(row) {
+        this._cancelFlyoutCloseTimer();
+        if (this._openRow && this._openRow !== row)
+            this._closeFlyout(this._openRow);
+
+        this._openRow = row;
+        row.flyout.open(BoxPointer.PopupAnimation.FADE);
+        row.flyout.actor.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+    }
+
+    _closeFlyout(row) {
+        if (this._openRow !== row)
+            return;
+        this._openRow = null;
+        this._cancelFlyoutCloseTimer();
+        row.flyout.close(BoxPointer.PopupAnimation.FADE);
+    }
+
+    _onRowHoverChanged(row) {
+        if (!this.menu.isOpen)
+            return;
+
+        if (row.hover) {
+            this._cancelFlyoutCloseTimer();
+            if (this._openRow !== row)
+                this._openFlyoutFor(row);
+        } else if (this._openRow === row) {
+            // Grace period so the pointer can travel into the flyout or onto
+            // a sibling row (either cancels the timer).
+            this._flyoutCloseTimerId = GLib.timeout_add(
+                GLib.PRIORITY_DEFAULT, FLYOUT_CLOSE_DELAY_MS, () => {
+                    this._flyoutCloseTimerId = 0;
+                    if (this._openRow === row)
+                        this._closeFlyout(row);
+                    return GLib.SOURCE_REMOVE;
+                });
+        }
+    }
+
+    _cancelFlyoutCloseTimer() {
+        if (this._flyoutCloseTimerId) {
+            GLib.source_remove(this._flyoutCloseTimerId);
+            this._flyoutCloseTimerId = 0;
+        }
     }
 
     toggleMenuWithKeyFocus() {
@@ -2414,8 +2599,8 @@ class OverflowButton extends PanelMenu.Button {
         }));
     }
 
-    _applyRowIcon(subItem, trayItem) {
-        this._applyTrayItemIcon(subItem.icon, trayItem);
+    _applyRowIcon(row, trayItem) {
+        this._applyTrayItemIcon(row.icon, trayItem);
     }
 
     _applyTrayItemIcon(targetIcon, trayItem, iconSize = 16, forceMode = null) {
@@ -2455,18 +2640,21 @@ class OverflowButton extends PanelMenu.Button {
     }
 
     _refreshRow(trayItem) {
-        const subItem = this._rows.get(trayItem);
-        if (!subItem)
+        const row = this._rows.get(trayItem);
+        if (!row)
             return;
         const label = trayItem._computeDisplayName() || trayItem._appId || 'Unknown';
-        subItem.label.text = label;
-        this._applyRowIcon(subItem, trayItem);
+        row.label.text = label;
+        this._applyRowIcon(row, trayItem);
         this._scheduleIconUpdate();
-        // Force the submenu to refetch on next open so menu contents stay
-        // in sync if the app's menu tree changed. Re-seed the placeholder
-        // so the submenu is still openable (see note in setOverflowedItems).
-        subItem._populated = false;
-        this._seedPlaceholder(subItem.menu);
+        // Force the flyout to refetch on next open so menu contents stay in
+        // sync if the app's menu tree changed. Re-seed the placeholder so the
+        // flyout is still openable (see note in _createFlyout). An open
+        // flyout is closed first rather than flashing a stale placeholder.
+        if (this._openRow === row)
+            this._closeFlyout(row);
+        row._populated = false;
+        this._seedPlaceholder(row.flyout);
     }
 
     destroy() {
@@ -2474,6 +2662,8 @@ class OverflowButton extends PanelMenu.Button {
             GLib.source_remove(this._iconUpdateSourceId);
             this._iconUpdateSourceId = 0;
         }
+        this._cancelFlyoutCloseTimer();
+        this._openRow = null;
         for (const trayItem of this._rows.keys())
             trayItem.disconnectObject(this);
         this._rows.clear();
