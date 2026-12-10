@@ -1,4 +1,4 @@
-# Status Tray
+# Status Tray (ZStatusTray fork)
 
 A GNOME Shell extension that brings back the system tray for applications using StatusNotifierItem (AppIndicator/SNI) protocol.
 
@@ -22,6 +22,52 @@ A GNOME Shell extension that brings back the system tray for applications using 
 - **Panel Overflow** - Optionally collapse extra icons into a menu, or a strip that slides out in the panel
 - **Live Updates** - All changes apply instantly without restart
 
+> [!IMPORTANT]
+> **This repository is a personal fork of
+> [keithvassallomt/status-tray](https://github.com/keithvassallomt/status-tray).**
+> The original Status Tray extension (UUID `status-tray@keithvassallo.com`,
+> published on [extensions.gnome.org](https://extensions.gnome.org/extension/9164/status-tray/))
+> is the upstream project and all credit for it belongs to its author.
+>
+> This fork is shipped as **ZStatusTray** (UUID `zstatustray@local`) in the
+> [`zstatustray/`](zstatustray/) directory. It has its own UUID and settings
+> schema, so it can be installed side by side with upstream without clashing.
+> The differences are listed below.
+
+## What this fork changes
+
+The core change is a **side flyout menu for overflow mode**, so opening an
+app's menu no longer resizes the overflow popup:
+
+- **Side flyout instead of inline submenu** - Hovering or activating an
+  overflow row opens its DBusMenu in a flyout *beside* the row rather than
+  expanding it inline underneath, so the overflow menu height stays constant
+  no matter how large the app menu is.
+- **Smart placement** - The flyout opens on the right of the row and flips to
+  the left when there is not enough room; its height is clamped to the screen,
+  so long menus scroll instead of running off-screen.
+- **Hover with a grace period** - Moving the pointer from the row into the
+  flyout keeps it open; it closes 400 ms after the pointer leaves both.
+- **Keyboard accessible** - Flyouts can be toggled and navigated with the
+  keyboard, and report their expanded state to assistive technologies.
+- **New settings** - *Submenu style* (`Inline list` / `Side flyout`, default
+  `Side flyout`), *Flyout max rows* (default 14), *Flyout max width* (default
+  320 px, longer labels are ellipsised) and *Flyout screen offset* (default
+  48 px, the minimum gap to the top/bottom screen edge).
+- **Smaller menu corners** - 4 px rounding on the overflow popup and flyouts,
+  replacing the shell theme's 20 px.
+- **Scroll ghosting fix** - Submenus no longer leave a visual residue while
+  scrolling.
+- **Development logging** - The fork enables verbose `[ZStatusTray]` debug
+  logging (`DEBUG = true` in `zstatustray/src/extension.js`).
+- **Code style** - The fork's sources are reformatted (2-space indent, double
+  quotes), so textual diffs against upstream are noisy even where behaviour is
+  identical.
+
+Everything else (SNI/DBusMenu handling, icon modes, effects, reordering, icon
+strip overflow) is unchanged upstream behaviour. The fork currently declares
+GNOME 46-48 in its metadata.
+
 ## Compatibility
 
 | GNOME Version | Status |
@@ -32,6 +78,10 @@ A GNOME Shell extension that brings back the system tray for applications using 
 | GNOME 49 | Supported |
 | GNOME 50 | Supported |
 | GNOME 51 | Supported |
+
+> The table above describes upstream Status Tray. This fork declares GNOME
+> 46-48 in `zstatustray/src/metadata.json` and is developed and tested on
+> GNOME 48.
 
 ### Tested Applications
 
@@ -46,19 +96,51 @@ A GNOME Shell extension that brings back the system tray for applications using 
 
 ## Installation
 
-### From extensions.gnome.org (Recommended)
+> This fork is not published on extensions.gnome.org, so it does not appear in
+> Extension Manager's search. It can still be installed through Extension
+> Manager from a zip file (see below), and it can run alongside the upstream
+> extension, which can be installed from EGO (see
+> [Upstream Status Tray](#upstream-status-tray)).
+>
+> The UUID is intentionally `zstatustray@local`. That form is fine for local
+> installs (Extension Manager's *Install from file* or `gnome-extensions
+> install`), but extensions.gnome.org requires a domain-style UUID such as
+> `name@example.com`. Publishing to EGO is not planned; if it ever is, the UUID
+> must be changed consistently in `zstatustray/src/metadata.json`,
+> `zstatustray/install.sh` and `zstatustray/package.sh`.
 
-[<img alt="Get it on GNOME Extensions" height="100" src="https://raw.githubusercontent.com/keithvassallomt/status-tray/refs/heads/main/assets/get-it-on-ego.svg?sanitize=true">](https://extensions.gnome.org/extension/9164/status-tray/)
+### Option A: Extension Manager (from file)
 
-### Manual Installation
+Extension Manager does not install extensions straight from a Git repository;
+it needs a packaged zip. Prebuilt ones are attached to every
+[release](https://github.com/zunkun/status-tray/releases):
+
+1. Download `zstatustray@local.shell-extension.zip` from the latest release
+   (or build it yourself with `./zstatustray/package.sh`).
+2. Open Extension Manager, go to the **Installed** tab, open the app menu and
+   choose **Install from file**, then pick the zip.
+3. Restart GNOME Shell and enable the extension (steps 3-4 below).
+
+The same zip works from the command line:
+
+```bash
+gnome-extensions install --force zstatustray@local.shell-extension.zip
+```
+
+Extension Manager only auto-updates extensions hosted on
+extensions.gnome.org, so after a code change download/install the new zip
+again (or use the source install below during development).
+
+### Option B: From source
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/keithvassallomt/status-tray.git
-   cd status-tray
+   git clone https://github.com/zunkun/status-tray.git
+   cd status-tray/zstatustray
    ```
 
-2. Run the install script:
+2. Run the fork's installer (add `--symlink` to link back to the working tree
+   during development):
    ```bash
    ./install.sh
    ```
@@ -69,8 +151,18 @@ A GNOME Shell extension that brings back the system tray for applications using 
 
 4. Enable the extension:
    ```bash
-   gnome-extensions enable status-tray@keithvassallo.com
+   gnome-extensions enable zstatustray@local
    ```
+
+### Upstream Status Tray
+
+The original extension is available on extensions.gnome.org:
+
+[<img alt="Get it on GNOME Extensions" height="100" src="https://raw.githubusercontent.com/keithvassallomt/status-tray/refs/heads/main/assets/get-it-on-ego.svg?sanitize=true">](https://extensions.gnome.org/extension/9164/status-tray/)
+
+It installs with UUID `status-tray@keithvassallo.com`; this fork uses a
+different UUID and schema, so both can be enabled at the same time without
+sharing settings.
 
 ## Usage
 
@@ -86,7 +178,7 @@ Once installed and enabled, Status Tray automatically appears in your GNOME pane
 Access settings through GNOME Extensions app or by running:
 
 ```bash
-gnome-extensions prefs status-tray@keithvassallo.com
+gnome-extensions prefs zstatustray@local
 ```
 
 Preferences are split into three pages: **Apps** lists your tray apps,
@@ -156,7 +248,10 @@ only the first *N* tray icons inline; the rest collapse under a single button
 at the right of the tray. What that button does depends on the mode:
 
 - **Icon menu** (default) - Click the button to get a menu that lists each
-  collapsed app, with each app's full menu available inline as a submenu.
+  collapsed app. Each app's full menu opens in a **side flyout** beside the row
+  (this fork's main change) instead of expanding inline, so the menu keeps a
+  constant height. Set *Submenu style* to `Inline list` to get the upstream
+  expand-under-the-row behaviour.
 - **Icon strip** - The button is an arrow. Click it and the collapsed icons
   slide out in the panel beside it, each opening its own menu as usual. Click
   the arrow again to tuck them away. If there are more icons than the strip
@@ -177,6 +272,15 @@ The settings:
 - **Inline icon limit** - Choose how many icons stay directly in the panel
   (0-20, default 0) before the rest overflow. At 0, every tray item goes in the
   overflow menu or strip.
+- **Submenu style** (Icon menu only, fork) - `Side flyout` (default) opens an
+  app's menu beside its row; `Inline list` expands it under the row like
+  upstream Status Tray.
+- **Flyout max rows** (fork) - How many rows a flyout shows before it scrolls
+  (0-50, default 14; 0 = no limit).
+- **Flyout max width** (fork) - Width cap in pixels for a flyout (0-1000,
+  default 320; 0 = no limit). Longer labels are ellipsised.
+- **Flyout screen offset** (fork) - Minimum gap in pixels between a flyout and
+  the top/bottom screen edge (0-300, default 48).
 
 The static glyph honours the global Icon style setting. The dynamic previews
 set their own colour treatment (colour or monochrome) independently of it; the
@@ -217,7 +321,7 @@ Status Tray implements the StatusNotifierItem (SNI) protocol, the modern replace
 
 1. Ensure the extension is enabled:
    ```bash
-   gnome-extensions list --enabled | grep status-tray
+   gnome-extensions list --enabled | grep zstatustray
    ```
 
 2. Check if the app is disabled in settings
@@ -240,7 +344,7 @@ Some applications may take a moment to initialize their menus. If clicking has n
 ### Viewing Logs
 
 ```bash
-journalctl -f -o cat /usr/bin/gnome-shell 2>&1 | grep -i status-tray
+journalctl -f -o cat /usr/bin/gnome-shell 2>&1 | grep -i zstatustray
 ```
 
 ## Manual Verification
@@ -253,22 +357,45 @@ journalctl -f -o cat /usr/bin/gnome-shell 2>&1 | grep -i status-tray
 
 ## Contributing
 
-Contributions are welcome! Please see the [developer documentation](docs/status-tray.md) for technical details.
+This is a personal fork, so changes here target `zstatustray/` first; bug reports
+and features that are not fork-specific are best sent to
+[upstream](https://github.com/keithvassallomt/status-tray). See the
+[developer documentation](docs/status-tray.md) for technical details.
 
 ### Development Setup
 
-1. Clone and install in development mode:
+1. Clone and install in development mode (symlink back to the working tree):
    ```bash
-   git clone https://github.com/keithvassallomt/status-tray.git
-   cd status-tray
-   ./install.sh --dev
+   git clone https://github.com/zunkun/status-tray.git
+   cd status-tray/zstatustray
+   ./install.sh --symlink
    ```
 
 2. Make your changes
 
-3. Restart GNOME Shell to test
+3. Restart GNOME Shell to test (X11: `Alt+F2` → `r`; Wayland: log out/in, or
+   run a nested shell with `dbus-run-session -- gnome-shell --nested --wayland`)
 
-4. Submit a pull request
+4. Commit and push to your fork
+
+### Releasing an installable zip
+
+1. Bump `version-name` in `zstatustray/src/metadata.json`.
+2. Build the zip locally if you want to check it:
+   ```bash
+   ./zstatustray/package.sh
+   ```
+3. Tag and push; the `Release ZStatusTray` workflow rebuilds the zip and
+   attaches it to a GitHub release:
+   ```bash
+   git tag zstatustray-v2.10-flyout.2
+   git push origin zstatustray-v2.10-flyout.2
+   ```
+
+The zip contains `schemas/gschemas.compiled`, because a local install does not
+compile GSettings schemas the way extensions.gnome.org does. It keeps the local
+UUID `zstatustray@local`, so it is for local installation only, not for EGO
+submission.
 
 ## License
 
