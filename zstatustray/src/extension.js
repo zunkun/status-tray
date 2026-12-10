@@ -2761,6 +2761,13 @@ const OverflowButton = GObject.registerClass(
       // `bin` lives on the BoxPointer (this.actor), not on the PopupMenu.
       flyout.actor.bin.set_child(scroll);
 
+      // Scrolling normally repaints just the viewport, which left stale rows
+      // behind inside this manually-allocated flyout. Repaint the whole flyout
+      // whenever the scroll offset changes.
+      scroll.vadjustment?.connect("notify::value", () =>
+        flyout.actor.queue_redraw(),
+      );
+
       this._applyFlyoutWidth(flyout);
 
       // Ellipsize every menu label so a long item can't stretch the flyout;
@@ -2918,6 +2925,11 @@ const OverflowButton = GObject.registerClass(
       const parentBox = this.menu.box.get_transformed_extents();
       const parentTopLeft = parentBox.get_top_left();
       const parentBottomRight = parentBox.get_bottom_right();
+      // The bottom-most row sits inside the popup's padding/border; for that
+      // row anchor the flyout to the popup's outer bottom edge so the two
+      // menus end flush instead of leaving the padding gap.
+      const isLastRow = parentBottomRight.y - bottomRight.y <= 8;
+      const anchorBottomY = isLastRow ? parentBottomRight.y : bottomRight.y;
       const roomRight = workArea.x + workArea.width - parentBottomRight.x;
       const roomLeft = parentTopLeft.x - workArea.x;
       const side =
@@ -2928,7 +2940,7 @@ const OverflowButton = GObject.registerClass(
       // aligned to the row's bottom edge. Otherwise use whichever side has
       // more room and scroll/cap the height there.
       const roomBelow = workArea.y + workArea.height - topLeft.y - offset;
-      const roomAbove = bottomRight.y - workArea.y - offset;
+      const roomAbove = anchorBottomY - workArea.y - offset;
       let openDown;
       if (naturalHeight <= roomBelow) openDown = true;
       else if (naturalHeight <= roomAbove) openDown = false;
@@ -2943,7 +2955,7 @@ const OverflowButton = GObject.registerClass(
 
       let x =
         side === "right" ? parentBottomRight.x : parentTopLeft.x - width;
-      let y = openDown ? topLeft.y : bottomRight.y - height;
+      let y = openDown ? topLeft.y : anchorBottomY - height;
       x = Math.min(
         Math.max(x, workArea.x + offset),
         workArea.x + workArea.width - offset - width,
