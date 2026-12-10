@@ -20,6 +20,8 @@ A GNOME Shell extension that brings back the system tray for applications using 
 - **Highly Customizable** - Per-app icon overrides, effects, and ordering
 - **Drag & Drop Reordering** - Arrange tray icons in your preferred order
 - **Panel Overflow** - Optionally collapse extra icons into a menu, or a strip that slides out in the panel
+- **Side Flyout Submenus** *(fork)* - In overflow menu mode, an app's menu opens beside its row instead of expanding inline
+- **Icon Grid Overflow** *(fork)* - A third overflow mode that lays the hidden icons out in a near-square grid, Windows-style
 - **Live Updates** - All changes apply instantly without restart
 
 > [!IMPORTANT]
@@ -36,8 +38,12 @@ A GNOME Shell extension that brings back the system tray for applications using 
 
 ## What this fork changes
 
-The core change is a **side flyout menu for overflow mode**, so opening an
-app's menu no longer resizes the overflow popup:
+This fork adds two features on top of upstream Status Tray: a **side flyout
+menu** for the overflow menu mode, and a new **icon grid** overflow mode.
+
+### Side flyout menu (overflow `Icon menu` mode)
+
+Opening an app's menu no longer resizes the overflow popup:
 
 - **Side flyout instead of inline submenu** - Hovering or activating an
   overflow row opens its DBusMenu in a flyout *beside* the row rather than
@@ -60,9 +66,34 @@ app's menu no longer resizes the overflow popup:
   scrolling.
 - **Development logging** - The fork enables verbose `[ZStatusTray]` debug
   logging (`DEBUG = true` in `src/extension.js`).
-- **Code style** - The fork's sources are reformatted (2-space indent, double
+- **Code style** - `src/extension.js` is reformatted (2-space indent, double
   quotes), so textual diffs against upstream are noisy even where behaviour is
-  identical.
+  identical. `src/prefs.js` keeps the upstream style (4-space indent, single
+  quotes).
+
+### Icon grid mode (new overflow `Icon grid` mode)
+
+A third overflow mode, alongside `Icon menu` and `Icon strip`:
+
+- **Grid layout** - The overflow button's popup lays the collapsed icons out
+  in a grid, as square as the item count allows and slightly wider than tall
+  when it cannot be square.
+- **Hover labels** - Resting the pointer on an icon for 300 ms shows the app's
+  name under it (or above it near the bottom of the screen); moving between
+  icons swaps the label immediately.
+- **Per-app menus at the pointer** - Right click opens the app's own DBusMenu
+  in a popup at the pointer, over the grid. The grid stays open behind it, and
+  clicking outside or pressing Escape closes only the app menu.
+- **Windows-style clicks** - Left click opens the app (or its menu for apps
+  that only provide a menu); middle click triggers the app's secondary action.
+  This applies inside the grid even when the panel `Click action` setting is
+  something else.
+- **Keyboard accessible** - Tab and the arrow keys move between cells; the
+  `Menu` key or `Shift+F10` opens the focused app's menu; choosing an item
+  closes the whole grid.
+- **Shared overflow settings** - The grid uses the same overflow button, icon
+  style, inline icon limit and pinned apps as the other modes; the flyout
+  settings apply only to `Icon menu`.
 
 Everything else (SNI/DBusMenu handling, icon modes, effects, reordering, icon
 strip overflow) is unchanged upstream behaviour. The fork currently declares
@@ -107,6 +138,17 @@ GNOME 46-48 in its metadata.
 > If the UUID ever changes, update it consistently in `src/metadata.json`,
 > `install.sh` and `package.sh`.
 
+### Requirements
+
+- GNOME Shell 46, 47 or 48 (developed and tested on GNOME 48, Wayland and X11)
+- `glib-compile-schemas` for compiling the settings schema. It ships with GLib
+  development tools (for example `libglib2.0-bin` on Debian/Ubuntu,
+  `glib2` on Arch, `glib2-devel` on Fedora).
+- `python3` only if you build the zip yourself with `./package.sh`.
+
+The installer writes to
+`~/.local/share/gnome-shell/extensions/zstatustray@zunkun.github.com`.
+
 ### Option A: Extension Manager (from file)
 
 Extension Manager does not install extensions straight from a Git repository;
@@ -117,7 +159,11 @@ it needs a packaged zip. Prebuilt ones are attached to every
    (or build it yourself with `./package.sh`).
 2. Open Extension Manager, go to the **Installed** tab, open the app menu and
    choose **Install from file**, then pick the zip.
-3. Restart GNOME Shell and enable the extension (steps 3-4 below).
+3. Restart GNOME Shell (X11: `Alt+F2` → `r`; Wayland: log out and back in) and
+   enable **ZStatusTray** in Extension Manager, or run:
+   ```bash
+   gnome-extensions enable zstatustray@zunkun.github.com
+   ```
 
 The same zip works from the command line:
 
@@ -151,6 +197,13 @@ again (or use the source install below during development).
    ```bash
    gnome-extensions enable zstatustray@zunkun.github.com
    ```
+
+Without `--symlink`, the installer copies `src/` into the extensions
+directory. With `--symlink`, it links back to the working tree, so edits are
+picked up on the next Shell restart; no rebuild step is needed for JavaScript.
+Editing `src/schemas/*.gschema.xml` requires recompiling the schema
+(`glib-compile-schemas src/schemas`, which `install.sh` already does). GNOME
+Shell caches extension code, so either way a restart is required.
 
 ### Upstream Status Tray
 
@@ -247,7 +300,7 @@ at the right of the tray. What that button does depends on the mode:
 
 - **Icon menu** (default) - Click the button to get a menu that lists each
   collapsed app. Each app's full menu opens in a **side flyout** beside the row
-  (this fork's main change) instead of expanding inline, so the menu keeps a
+  (fork) instead of expanding inline, so the menu keeps a
   constant height. Set *Submenu style* to `Inline list` to get the upstream
   expand-under-the-row behaviour.
 - **Icon strip** - The button is an arrow. Click it and the collapsed icons
@@ -255,30 +308,38 @@ at the right of the tray. What that button does depends on the mode:
   the arrow again to tuck them away. If there are more icons than the strip
   has room for, scroll the mouse wheel over it, or click an icon at its faded
   edge, to bring the rest into view.
+- **Icon grid** (fork) - Click the button to get a grid of the collapsed icons,
+  arranged as squarely as the number of icons allows. Hovering an icon shows
+  its app name after 300 ms. Left click opens the app (or its menu for apps
+  that only provide a menu), right click opens the app's own menu at the
+  pointer, and middle click triggers the app's secondary action. The grid
+  stays open under an app menu; clicking outside or pressing Escape closes
+  only that menu. Choosing an item closes the grid.
 
 The settings:
 
 - **Enable overflow** - Turn the feature on or off (disabled by default)
-- **Mode** - Icon menu or Icon strip, as above
-- **Button icon** (Icon menu only) - Keep the static tray glyph (default), show
-  a dynamic preview of up to 4 hidden icons in colour or in monochrome, or set
-  your own custom icon (a theme icon or an image file)
+- **Mode** - Icon menu, Icon strip or Icon grid, as above
+- **Button icon** (Icon menu and Icon grid) - Keep the static tray glyph
+  (default), show a dynamic preview of up to 4 hidden icons in colour or in
+  monochrome, or set your own custom icon (a theme icon or an image file)
 - **Strip width** (Icon strip only) - How many icons the strip shows at once
   (1-20, default 4) before it scrolls. When there are more, half of the next
   icon peeks out, faded, at the edge. On a crowded panel the strip can shrink
   to fewer.
 - **Inline icon limit** - Choose how many icons stay directly in the panel
   (0-20, default 0) before the rest overflow. At 0, every tray item goes in the
-  overflow menu or strip.
+  overflow menu, strip or grid.
 - **Submenu style** (Icon menu only, fork) - `Side flyout` (default) opens an
   app's menu beside its row; `Inline list` expands it under the row like
-  upstream Status Tray.
-- **Flyout max rows** (fork) - How many rows a flyout shows before it scrolls
-  (0-50, default 14; 0 = no limit).
-- **Flyout max width** (fork) - Width cap in pixels for a flyout (0-1000,
-  default 320; 0 = no limit). Longer labels are ellipsised.
-- **Flyout screen offset** (fork) - Minimum gap in pixels between a flyout and
-  the top/bottom screen edge (0-300, default 48).
+  upstream Status Tray. The grid and strip modes have their own menus and use
+  neither.
+- **Flyout max rows** (Icon menu only, fork) - How many rows a flyout shows
+  before it scrolls (0-50, default 14; 0 = no limit).
+- **Flyout max width** (Icon menu only, fork) - Width cap in pixels for a
+  flyout (0-1000, default 320; 0 = no limit). Longer labels are ellipsised.
+- **Flyout screen offset** (Icon menu only, fork) - Minimum gap in pixels
+  between a flyout and the top/bottom screen edge (0-300, default 48).
 
 The static glyph honours the global Icon style setting. The dynamic previews
 set their own colour treatment (colour or monochrome) independently of it; the
@@ -358,7 +419,9 @@ journalctl -f -o cat /usr/bin/gnome-shell 2>&1 | grep -i zstatustray
 This is a personal fork, so changes here target `src/` first; bug reports
 and features that are not fork-specific are best sent to
 [upstream](https://github.com/keithvassallomt/status-tray). See the
-[developer documentation](docs/status-tray.md) for technical details.
+[developer documentation](docs/status-tray.md) for technical details. AI
+coding agents should start with [AGENT.md](AGENT.md), which points at the
+fork-specific design notes and the upstream deep dive.
 
 ### Development Setup
 
@@ -383,11 +446,13 @@ and features that are not fork-specific are best sent to
    ```bash
    ./package.sh
    ```
-3. Tag and push; the `Release ZStatusTray` workflow rebuilds the zip and
-   attaches it to a GitHub release:
+3. Tag, push, and attach the zip to a GitHub release (there is no CI
+   packaging workflow in this fork):
    ```bash
    git tag zstatustray-v2.10-flyout.2
    git push origin zstatustray-v2.10-flyout.2
+   gh release create zstatustray-v2.10-flyout.2 \
+     "dist/zstatustray@zunkun.github.com.shell-extension.zip"
    ```
 
 The zip contains `schemas/gschemas.compiled`, because a local install does not

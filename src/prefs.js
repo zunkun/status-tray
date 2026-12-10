@@ -2204,9 +2204,12 @@ export default class StatusTrayPreferences extends ExtensionPreferences {
             const active = overflowEnabledRow.get_active()
                 && this._settings.get_string('overflow-mode') === 'menu';
             submenuStyleRow.set_sensitive(active);
-            flyoutMaxItemsRow.set_sensitive(active && flyout);
-            flyoutMaxWidthRow.set_sensitive(active && flyout);
-            flyoutScreenOffsetRow.set_sensitive(active && flyout);
+            // The flyout options are meaningless in inline mode, so hide them
+            // instead of leaving greyed-out rows behind.
+            const showFlyoutOptions = active && flyout;
+            flyoutMaxItemsRow.set_visible(showFlyoutOptions);
+            flyoutMaxWidthRow.set_visible(showFlyoutOptions);
+            flyoutScreenOffsetRow.set_visible(showFlyoutOptions);
         };
         updateOverflowSubmenuRows = updateOverflowSubmenuRowsImpl;
         submenuStyleRow.connect('notify::selected', updateOverflowSubmenuRowsImpl);
